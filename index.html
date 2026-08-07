@@ -35,6 +35,28 @@
 </style>
 </head>
 <body>
+<script>
+(function(){
+  var m = location.hash.match(/^#carry=(.+)$/);
+  if(!m) return;
+  try{
+    var json = decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/'))));
+    var data = JSON.parse(json);
+    var KEYS = ['daisuke_pitcher_v1','_t'];
+    if(localStorage.getItem('daisuke_pitcher_v1') && !confirm('このスマホには既にデータがあります。\n引っ越してきたデータで上書きしますか？\n（キャンセルすると今のデータを守ります）')){
+      history.replaceState(null,'',location.pathname+location.search);
+      return;
+    }
+    KEYS.forEach(function(k){ if(data[k]!=null) localStorage.setItem(k, data[k]); });
+    history.replaceState(null,'',location.pathname+location.search);
+    alert('データの引っ越しが完了しました！\nこれまでの記録はこの新しいページに引き継がれています。');
+    location.reload();
+  }catch(e){
+    alert('データの引っ越しがうまくいきませんでした。\nお手数ですが森岡までご連絡ください。');
+    history.replaceState(null,'',location.pathname+location.search);
+  }
+})();
+</script>
 <div class="app">
 
 <!-- ヘッダー -->
