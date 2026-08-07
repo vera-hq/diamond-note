@@ -1,0 +1,1687 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Diamond Note">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.webp" type="image/png">
+<link rel="apple-touch-icon" href="icon.webp">
+<title>Diamond Note — 投手・選手ノート</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  html, body { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif; background: #0b1220; color: #e5e7eb; padding-bottom: env(safe-area-inset-bottom); }
+  .tab-active { color: #facc15; }
+  .tab-active svg { stroke: #facc15; }
+  .card { background: #111827; border: 1px solid #1f2937; border-radius: 14px; }
+  .chip { background:#1f2937; padding: 2px 8px; border-radius: 9999px; font-size: 11px; color:#cbd5e1; }
+  .chip-y { background:#3b3608; color:#facc15; }
+  .chip-g { background:#052e1a; color:#34d399; }
+  .chip-r { background:#3b0a0a; color:#fca5a5; }
+  .num-input { background:#0b1220; border:1px solid #334155; color:#e5e7eb; border-radius:10px; padding:8px 10px; width:100%; font-size:16px; }
+  .btn { background:#facc15; color:#111827; font-weight:700; border-radius:10px; padding:10px 14px; }
+  .btn-ghost { background:#1f2937; color:#e5e7eb; border-radius:10px; padding:8px 12px; }
+  details>summary{list-style:none; cursor:pointer;}
+  details>summary::-webkit-details-marker{display:none;}
+  .ring-done { background: #052e1a; border-color:#065f46; }
+  details[open] .arr { transform: rotate(90deg); }
+  .arr { transition: transform .15s; }
+  @media (min-width: 640px) { .app { max-width: 480px; margin: 0 auto; box-shadow: 0 0 60px rgba(0,0,0,.6); min-height: 100vh; } }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ヘッダー -->
+<header class="sticky top-0 z-20 bg-[#0b1220]/95 backdrop-blur border-b border-slate-800 px-4 pt-3 pb-2">
+  <div class="flex items-center justify-between">
+    <div>
+      <div class="text-xs text-slate-400" id="todayLabel">—</div>
+      <h1 class="text-lg font-bold" id="appTitle">⚾ 投手・選手ノート</h1>
+    </div>
+    <div class="text-right">
+      <div class="text-[10px] text-slate-500">体重</div>
+      <div class="text-base font-bold text-yellow-300" id="hdrWeight">— kg</div>
+    </div>
+  </div>
+  <!-- 診断パネル（保存先/環境を一目で） -->
+  <div class="mt-2 text-[10px] text-slate-500 flex flex-wrap gap-x-3 gap-y-1" id="diag"></div>
+</header>
+
+<!-- 本体 -->
+<main class="p-4 space-y-4" id="view"></main>
+
+<!-- タブバー -->
+<nav class="sticky bottom-0 bg-[#0b1220]/95 backdrop-blur border-t border-slate-800 grid grid-cols-6 text-[10px]" style="padding-bottom: env(safe-area-inset-bottom)">
+  <button data-tab="home"    class="py-2 flex flex-col items-center gap-0.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M3 12 12 3l9 9"/><path d="M5 10v10h14V10"/></svg>ホーム</button>
+  <button data-tab="menu"    class="py-2 flex flex-col items-center gap-0.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>メニュー</button>
+  <button data-tab="food"    class="py-2 flex flex-col items-center gap-0.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M4 7h16M6 7v13M18 7v13M9 7V4M15 7V4"/></svg>食事</button>
+  <button data-tab="weight"  class="py-2 flex flex-col items-center gap-0.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 12 8 8"/></svg>体重</button>
+  <button data-tab="form"    class="py-2 flex flex-col items-center gap-0.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>フォーム</button>
+  <button data-tab="learn"   class="py-2 flex flex-col items-center gap-0.5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>知識</button>
+</nav>
+
+</div>
+
+<script>
+/* ============================================================
+   データ定義（エビデンスに基づく1週間メニュー）
+   ============================================================ */
+/* PROFILE はユーザーごとに state.profile に保存。
+   未設定なら初回セットアップ画面を表示 */
+const DEFAULT_PROFILE = {
+  name: '', age: 13, grade: '中1', sport: '軟式野球',
+  position: '投手', height: 155, weight: 45, baseWeight: 45,
+  throws: '右投げ', bats: '右打ち',
+  goal1: '回転数アップ（最優先）',
+  goal2: '球速 +5 km/h',
+  goalWeightDelta: 3,   // 何kg増やしたいか
+  startDate: new Date().toISOString().slice(0,10)
+};
+
+/* 1日の目標カロリー（増量フェーズ）を体重・身長・年齢から自動計算
+   Mifflin-St Jeor (男性): BMR = 10W + 6.25H - 5A + 5
+   活動係数 1.7（毎日トレ＋部活）, 増量サープラス +350kcal
+   たんぱく質: 体重×1.8g／炭水化物55%／脂質25% */
+function getNutriTarget(p){
+  const w = p.weight || 45, h = p.height || 155, a = p.age || 13;
+  const bmr = 10*w + 6.25*h - 5*a + 5;
+  const kcal = Math.round((bmr * 1.7 + 350) / 50) * 50; // 50刻みに丸め
+  return {
+    kcal,
+    protein: Math.round(w * 1.8),
+    carb: Math.round(kcal * 0.55 / 4),
+    fat:  Math.round(kcal * 0.25 / 9)
+  };
+}
+
+/* 食品カロリーDB（公的成分表ベースの概算・一般カテゴリ名のみ）
+   出典の考え方: 文部科学省「日本食品標準成分表」＋公開栄養情報の概算 */
+const FOOD_CATS = ['主食','たんぱく質','乳・補食','コンビニ','ファミレス','スーパー総菜','給食・丼','マック'];
+const FOOD_DB = [
+  // 主食
+  { c:'主食', k:'ご飯 茶碗1杯(150g)', kcal:240, p:4 },
+  { c:'主食', k:'ご飯 大盛り(250g)',  kcal:400, p:6 },
+  { c:'主食', k:'おにぎり1個',         kcal:180, p:3 },
+  { c:'主食', k:'食パン6枚切り1枚',     kcal:160, p:5 },
+  { c:'主食', k:'うどん1玉',           kcal:240, p:6 },
+  { c:'主食', k:'パスタ100g(乾)',      kcal:360, p:12 },
+  { c:'主食', k:'そば1人前',           kcal:330, p:13 },
+  { c:'主食', k:'もち2個',             kcal:230, p:4 },
+  // たんぱく質
+  { c:'たんぱく質', k:'卵1個',               kcal:80,  p:6 },
+  { c:'たんぱく質', k:'納豆1パック',         kcal:90,  p:7 },
+  { c:'たんぱく質', k:'鶏むね肉100g',        kcal:110, p:22 },
+  { c:'たんぱく質', k:'鶏もも100g',          kcal:200, p:17 },
+  { c:'たんぱく質', k:'豚ロース100g',        kcal:260, p:19 },
+  { c:'たんぱく質', k:'牛肉もも100g',        kcal:210, p:21 },
+  { c:'たんぱく質', k:'牛肉ばら100g',        kcal:370, p:14 },
+  { c:'たんぱく質', k:'鮭1切れ(80g)',        kcal:140, p:17 },
+  { c:'たんぱく質', k:'さば1切れ(80g)',      kcal:200, p:16 },
+  { c:'たんぱく質', k:'ぶり1切れ(80g)',      kcal:200, p:17 },
+  { c:'たんぱく質', k:'ツナ缶1個(70g)',      kcal:170, p:14 },
+  { c:'たんぱく質', k:'豆腐1/2丁',           kcal:110, p:10 },
+  { c:'たんぱく質', k:'プロテイン20g',       kcal:80,  p:18 },
+  // 乳・補食
+  { c:'乳・補食', k:'牛乳200ml',           kcal:130, p:7 },
+  { c:'乳・補食', k:'ヨーグルト100g',      kcal:60,  p:3 },
+  { c:'乳・補食', k:'飲むヨーグルト200ml', kcal:130, p:7 },
+  { c:'乳・補食', k:'チーズ1個(20g)',      kcal:65,  p:4 },
+  { c:'乳・補食', k:'バナナ1本',           kcal:90,  p:1 },
+  { c:'乳・補食', k:'りんご1/2個',         kcal:60,  p:0 },
+  { c:'乳・補食', k:'みかん1個',           kcal:45,  p:1 },
+  { c:'乳・補食', k:'カステラ1切れ',       kcal:160, p:3 },
+  { c:'乳・補食', k:'どら焼き1個',         kcal:240, p:5 },
+  { c:'乳・補食', k:'菓子パン1個',         kcal:350, p:7 },
+  { c:'乳・補食', k:'プロテインバー1本',   kcal:180, p:10 },
+  { c:'乳・補食', k:'ゼリー飲料(エネルギー系)1本', kcal:180, p:0 },
+  { c:'乳・補食', k:'ゼリー飲料(プロテイン系)1本', kcal:90,  p:5 },
+  { c:'乳・補食', k:'カロリー系ブロック1箱', kcal:400, p:9 },
+  { c:'乳・補食', k:'プロテインヨーグルト1個', kcal:100, p:10 },
+  // コンビニ（一般カテゴリ・公開栄養情報の概算）
+  { c:'コンビニ', k:'おにぎり（鮭）',           kcal:180, p:6 },
+  { c:'コンビニ', k:'おにぎり（梅）',           kcal:170, p:3 },
+  { c:'コンビニ', k:'おにぎり（ツナマヨ）',     kcal:230, p:5 },
+  { c:'コンビニ', k:'おにぎり（昆布）',         kcal:175, p:3 },
+  { c:'コンビニ', k:'幕の内弁当',               kcal:700, p:25 },
+  { c:'コンビニ', k:'唐揚げ弁当',               kcal:850, p:30 },
+  { c:'コンビニ', k:'ハム卵サンド',             kcal:350, p:15 },
+  { c:'コンビニ', k:'サラダチキン1個(110g)',    kcal:120, p:25 },
+  { c:'コンビニ', k:'ゆで卵1個',                kcal:80,  p:7 },
+  { c:'コンビニ', k:'肉まん1個',                kcal:250, p:10 },
+  { c:'コンビニ', k:'カップヌードル1個',        kcal:360, p:10 },
+  { c:'コンビニ', k:'カップそば1個',            kcal:380, p:13 },
+  { c:'コンビニ', k:'おでん(卵+大根+こんにゃく)', kcal:90, p:8 },
+  { c:'コンビニ', k:'ホットスナック(チキン)',   kcal:250, p:15 },
+  { c:'コンビニ', k:'スポーツドリンク500ml',    kcal:125, p:0 },
+  { c:'コンビニ', k:'プロテイン飲料200ml',      kcal:100, p:15 },
+  // ファミレス・外食
+  { c:'ファミレス', k:'ハンバーグ定食',         kcal:900, p:35 },
+  { c:'ファミレス', k:'パスタ(ミートソース)',   kcal:680, p:22 },
+  { c:'ファミレス', k:'パスタ(カルボナーラ)',   kcal:800, p:28 },
+  { c:'ファミレス', k:'ピザ1枚(1人前)',         kcal:800, p:30 },
+  { c:'ファミレス', k:'ステーキ定食',           kcal:850, p:50 },
+  { c:'ファミレス', k:'朝食セット(パン)',       kcal:550, p:20 },
+  { c:'ファミレス', k:'朝食セット(和定食)',     kcal:600, p:22 },
+  { c:'ファミレス', k:'カツ丼',                 kcal:850, p:30 },
+  { c:'ファミレス', k:'牛丼(並)',               kcal:660, p:22 },
+  { c:'ファミレス', k:'牛丼(大盛)',             kcal:850, p:28 },
+  { c:'ファミレス', k:'唐揚げ定食',             kcal:850, p:40 },
+  { c:'ファミレス', k:'ハンバーガー1個',        kcal:280, p:14 },
+  { c:'ファミレス', k:'ポテトM',                kcal:340, p:4 },
+  // スーパー総菜
+  { c:'スーパー総菜', k:'唐揚げ100g',           kcal:280, p:18 },
+  { c:'スーパー総菜', k:'コロッケ1個',          kcal:200, p:5 },
+  { c:'スーパー総菜', k:'メンチカツ1個',        kcal:250, p:8 },
+  { c:'スーパー総菜', k:'春巻き1本',            kcal:110, p:4 },
+  { c:'スーパー総菜', k:'焼き鳥1本',            kcal:80,  p:8 },
+  { c:'スーパー総菜', k:'ハンバーグ1個',        kcal:250, p:15 },
+  { c:'スーパー総菜', k:'ポテトサラダ100g',     kcal:130, p:3 },
+  { c:'スーパー総菜', k:'春雨サラダ100g',       kcal:100, p:3 },
+  { c:'スーパー総菜', k:'刺身盛り合わせ',       kcal:200, p:30 },
+  // ⚠️ マックは高カロリー・脂質多めなので「練習後のご褒美/緊急の補給」用途で。日常常用は控えめに。
+  // マック（公式の栄養成分情報の概算値）
+  // 単品バーガー
+  { c:'マック', k:'ハンバーガー',              kcal:260, p:13 },
+  { c:'マック', k:'チーズバーガー',            kcal:310, p:15 },
+  { c:'マック', k:'ダブルチーズバーガー',      kcal:460, p:26 },
+  { c:'マック', k:'ビッグマック',              kcal:530, p:26 },
+  { c:'マック', k:'てりやきマックバーガー',    kcal:480, p:15 },
+  { c:'マック', k:'フィレオフィッシュ',        kcal:340, p:15 },
+  { c:'マック', k:'チキンフィレオ',            kcal:465, p:22 },
+  { c:'マック', k:'エビフィレオ',              kcal:395, p:15 },
+  { c:'マック', k:'ベーコンレタスバーガー',    kcal:360, p:15 },
+  // セット（バーガー＋ポテトM＋ドリンクM の合計概算）
+  { c:'マック', k:'ハンバーガーセット',        kcal:810, p:21 },
+  { c:'マック', k:'チーズバーガーセット',      kcal:860, p:23 },
+  { c:'マック', k:'ビッグマックセット',        kcal:1080, p:34 },
+  { c:'マック', k:'てりやきセット',            kcal:1030, p:23 },
+  { c:'マック', k:'フィレオフィッシュセット',  kcal:890, p:23 },
+  // サイド
+  { c:'マック', k:'マックフライポテト S',       kcal:230, p:3 },
+  { c:'マック', k:'マックフライポテト M',       kcal:410, p:5 },
+  { c:'マック', k:'マックフライポテト L',       kcal:520, p:7 },
+  { c:'マック', k:'チキンマックナゲット 5ピース', kcal:265, p:15 },
+  { c:'マック', k:'チキンマックナゲット 15ピース',kcal:790, p:45 },
+  { c:'マック', k:'サイドサラダ',              kcal:10,  p:1 },
+  // ドリンク・スイーツ
+  { c:'マック', k:'コーラ S',                  kcal:90,  p:0 },
+  { c:'マック', k:'コーラ M',                  kcal:140, p:0 },
+  { c:'マック', k:'コーラ L',                  kcal:200, p:0 },
+  { c:'マック', k:'マックシェイク S',          kcal:220, p:5 },
+  { c:'マック', k:'マックシェイク M',          kcal:330, p:8 },
+  { c:'マック', k:'ホットアップルパイ',        kcal:210, p:2 },
+  { c:'マック', k:'ソフトクリーム',            kcal:130, p:4 },
+  // 朝マック
+  { c:'マック', k:'朝)エッグマックマフィン',   kcal:310, p:19 },
+  { c:'マック', k:'朝)ソーセージマフィン',     kcal:390, p:12 },
+  { c:'マック', k:'朝)ソーセージエッグマフィン', kcal:480, p:18 },
+  { c:'マック', k:'朝)マックグリドル',          kcal:420, p:12 },
+  { c:'マック', k:'朝)ハッシュポテト',         kcal:145, p:1 },
+  { c:'マック', k:'朝)ホットケーキ',           kcal:320, p:9 },
+  // 給食・丼
+  { c:'給食・丼', k:'学校給食(平均)',           kcal:700, p:25 },
+  { c:'給食・丼', k:'カレーライス1皿',          kcal:700, p:18 },
+  { c:'給食・丼', k:'ラーメン1杯',              kcal:550, p:20 },
+  { c:'給食・丼', k:'丼もの1杯',                kcal:750, p:25 }
+];
+
+// 既存データに c が無い場合のフォールバック（互換）
+FOOD_DB.forEach(f => { if(!f.c) f.c = 'その他'; });
+
+/* 1週間メニュー（曜日別） — ポジションで自動切替
+   投手系（投手/投手兼野手）: WEEK_PITCHER
+   野手系（捕手/内野手/外野手）: WEEK_FIELDER
+   出典: pinch/finger力・前腕回内→スピン(PMC 2024)／下半身パワー→球速(PMC9532595)／
+        体幹回旋とヒップ−肩セパレーション→バットスピード(PMC10683358 他)／
+        メディシンボール訓練→打撃速度(WKU IJES)／中学生RT安全性(NSCA youth) */
+/* メニューの「やり方ガイド」— 動画は埋め込まずYouTube検索リンクで安全に
+   手順はオリジナルの簡潔な要約（一般的な動作の説明） */
+const EXERCISE_GUIDES = {
+  'タオルドリル': {
+    howto:['①利き手にタオルを軽く握る','②投球フォームの構えからテイクバック→トップ→振り抜き','③タオルの先が前に走る軌道を意識・指先で押し出す感覚'],
+    search:'タオルドリル 投手 やり方'
+  },
+  'リストカール': {
+    howto:['①ペットボトル500mlを順手で持ち、前腕を太ももに乗せる','②手首だけを使ってゆっくり上げ下げ','③上げ切る・下げ切るで反動を使わない'],
+    search:'リストカール やり方 ペットボトル'
+  },
+  'リバースリストカール': {
+    howto:['①ペットボトルを逆手で持つ','②手首だけで上下、上げる時は反らせる','③手首の前側より後ろ側に効かす意識'],
+    search:'リバースリストカール やり方'
+  },
+  'フィンガープッシュアップ': {
+    howto:['①指先と中手骨で体を支える（膝つきOK）','②背中をまっすぐ保ち、ゆっくり下ろす','③指がつぶれそうなら膝つきから始める','⚠️ 成長期は指関節の負担に注意・週2回まで／少しでも指に痛み・違和感が出たら即中止'],
+    search:'指立て伏せ やり方 中学生'
+  },
+  'タオル絞り': {
+    howto:['①長めのタオルを両手で持つ','②雑巾を絞る要領で左右に強くひねる','③10秒キープ→逆向きで10秒'],
+    search:'タオル絞り 前腕 トレーニング'
+  },
+  'シャドウピッチング': {
+    howto:['①ボール無しで投球モーションを通す','②鏡 or 動画でフォームをチェック','③力まず、リズム良く繰り返す'],
+    search:'シャドウピッチング 中学生 やり方'
+  },
+  'スクワット': {
+    howto:['①肩幅に足を開き、つま先は少し外向き','②膝とつま先の向きを合わせて、太ももが床と平行までゆっくり下ろす','③膝が内側に入らないよう注意・かかと重心'],
+    search:'スクワット フォーム 自重'
+  },
+  'ブルガリアンスクワット': {
+    howto:['①椅子の前に立ち、片足を後ろの椅子に乗せる','②前足のかかと重心で下ろし、太ももが床と平行までゆっくり','③膝を内側に入れない・体幹をまっすぐ'],
+    search:'ブルガリアンスクワット 自重 やり方'
+  },
+  '片脚デッドリフト': {
+    howto:['①軸足で立ち、両手は腰','②反対の脚を後ろにまっすぐ伸ばし、上体を前に倒す（T字）','③お尻に効かす意識でゆっくり戻る'],
+    search:'片脚デッドリフト 自重 やり方'
+  },
+  'プランク': {
+    howto:['①肘とつま先で体を支える','②頭〜かかとが一直線になるよう体幹を固める','③お尻が落ちない・上がりすぎない'],
+    search:'プランク フォーム'
+  },
+  'サイドプランク': {
+    howto:['①横向きに寝て、肘で上体を支える','②腰を上げて頭〜足が一直線','③体が前後に倒れないよう真っ直ぐ保つ'],
+    search:'サイドプランク やり方'
+  },
+  'バードドッグ': {
+    howto:['①四つ這いになる','②右手と左足を同時にまっすぐ伸ばす（対角線）','③ぐらつかないようゆっくり、左右交互'],
+    search:'バードドッグ 体幹 やり方'
+  },
+  'ペットボトル外旋': {
+    howto:['①横向きに寝て、上の腕で500mlペットボトルを持つ','②肘を体に固定したまま、前腕を天井方向に開く','③肩の後ろ側(棘下筋)を使う意識でゆっくり'],
+    search:'ペットボトル 外旋 インナー'
+  },
+  'Y-T-W体操': {
+    howto:['①うつ伏せで両腕を伸ばす','②YTW の形に腕を動かして肩甲骨を寄せる','③親指は天井向き・首をすくめない'],
+    search:'YTW エクササイズ 肩甲骨'
+  },
+  '壁スライド': {
+    howto:['①壁を背にして立つ・腰と背中・肘をつける','②両腕を上下にスライド（Wの形から万歳）','③腰や肘が壁から離れないように'],
+    search:'ウォールスライド やり方'
+  },
+  'ジャンプスクワット': {
+    howto:['①スクワットの姿勢から真上にジャンプ','②着地は膝とつま先を同じ向き・柔らかく','③膝の違和感が出たら即中止'],
+    search:'ジャンプスクワット フォーム'
+  },
+  'バーピー': {
+    howto:['①立位→腕立て姿勢→足を戻して立つ→ジャンプ','②腰が落ちすぎない・床に手をつくとき肘を曲げる','③しんどい時は膝つき版でもOK','⚠️ 床はカーペット/ヨガマット上で（フローリング直やコンクリは膝に負担）。膝に違和感が出たら即中止'],
+    search:'バーピー やり方 子供'
+  },
+  'マウンテンクライマー': {
+    howto:['①腕立て姿勢になる','②膝を交互に胸に引きつける（走る要領）','③腰を上げすぎず、リズム良く'],
+    search:'マウンテンクライマー フォーム'
+  },
+  'プッシュアップ': {
+    howto:['①肩幅より少し広めに手をつく','②胸を床に近づけるようにゆっくり下ろす','③膝つきから段階的に・お尻が上がらない','⚠️ 手首/肘に痛みが出たら即中止。硬い床は避けてヨガマット推奨'],
+    search:'プッシュアップ フォーム 中学生'
+  },
+  'V字キープ': {
+    howto:['①仰向けで両足と上体を持ち上げV字を作る','②手は前に伸ばすかキープ','③腹圧を入れて30秒キープ'],
+    search:'Vシットキープ やり方'
+  },
+  '股関節モビリティ': {
+    howto:['①座って前足を90度・後ろ足も90度','②上体を前足側にかぶせて20秒キープ','③逆も同様、左右各10回でOK'],
+    search:'90/90 ストレッチ 股関節'
+  },
+  '胸椎回旋': {
+    howto:['①四つ這いで片手を後頭部に','②肘を天井方向に大きく開く（背中をひねる）','③呼吸を止めず、ゆっくり戻る'],
+    search:'胸椎回旋 ストレッチ'
+  },
+  '肩甲骨可動': {
+    howto:['①四つ這いで肩甲骨を意識','②背中を丸める→反らす（猫のポーズ）','③肩甲骨を寄せる→離すの感覚を学ぶ'],
+    search:'肩甲骨 可動域 エクササイズ'
+  },
+  'ハム＆ふくらはぎストレッチ': {
+    howto:['①長座で前屈、つま先を手前に','②ふくらはぎ・もも裏が伸びる位置で30秒','③呼吸を止めず、反動を使わない'],
+    search:'ハムストリングス ストレッチ'
+  },
+  '呼吸ドリル': {
+    howto:['①仰向けでお腹に手を置く','②4秒吸う→7秒止める→8秒吐く','③5サイクル、就寝前にも◎'],
+    search:'4-7-8呼吸法 やり方'
+  },
+  'ウォーキング': {
+    howto:['①背筋を伸ばし、肩の力を抜く','②普段より少し早足で20分','③スマホは見ない・呼吸に意識を向ける'],
+    search:'ウォーキング 効果 子供'
+  },
+  '動的ストレッチ': {
+    howto:['①肩回し・腰回し・膝回しを各10回','②前後左右の足振り上げ10回ずつ','③徐々に動きを大きくしていく'],
+    search:'動的ストレッチ ウォームアップ 野球'
+  },
+  'ランジ': {
+    howto:['①直立から片足を大きく前に踏み出す','②後ろ膝が床ギリギリまで下ろす','③前足のかかと重心で立ち上がる'],
+    search:'ランジ フォーム 自重'
+  },
+  'ロシアンツイスト': {
+    howto:['①床に座り、両膝を立てて上体を後傾','②ペットボトルを両手で持ち、左右にひねる','③足は浮かすとさらに効く（無理せず）'],
+    search:'ロシアンツイスト やり方'
+  },
+  'ヒップ−ショルダー・セパレーション素振り': {
+    howto:['①バットを構え、骨盤と肩を逆方向にひねって溜める','②腰を先に回し始め、肩はワンテンポ遅らせる','③この「ねじれ」がバットスピードを生む'],
+    search:'ヒップショルダーセパレーション 打撃'
+  },
+  '軽量バット高速素振り': {
+    howto:['①軽めのバット（または棒）で全力スイング','②回数より「速さ」優先','③フォームが崩れない範囲で'],
+    search:'高速素振り 中学生 やり方'
+  },
+  '10mダッシュ': {
+    howto:['①スタートラインから全力で10m走る','②1本ごとに1分休む','③前傾姿勢で出る・地面を強く押す'],
+    search:'10m加速 短距離 走り方'
+  },
+  '切り返しダッシュ': {
+    howto:['①5m前進→反転→戻る を1セット','②反転時は外側の足で強く止める','③腰を低く・体を切り返し方向に向ける'],
+    search:'切り返しドリル アジリティ'
+  },
+  'サイドステップ': {
+    howto:['①腰を低く構え、横方向に素早くステップ','②内側の足で押し出し、外側で着地','③上体は正面向きキープ'],
+    search:'サイドステップ アジリティ'
+  },
+  'ラダーステップ': {
+    howto:['①床にマスキングテープで梯子の枠を作る','②素早く足を細かく動かして通り抜ける','③前→横→クロスの順で慣れる'],
+    search:'ラダートレーニング 野球'
+  },
+  'バウンディング': {
+    howto:['①片足で前方に大きく跳ぶ→反対足で着地','②次は逆足→繰り返し（鹿のように）','③着地は膝とつま先同じ向きで'],
+    search:'バウンディング トレーニング'
+  },
+  '重い物素振り': {
+    howto:['①バットにタオルを巻いて重くする(または重いバット)','②フォーム重視でゆっくり振る','③速さより「振り切る」感覚'],
+    search:'重い素振り バット 効果'
+  },
+  '反応ステップ': {
+    howto:['①腰を低く構える','②家族に「右・左・前・後」とランダムに号令出してもらう','③号令と同時にその方向へ素早く1歩'],
+    search:'反応ドリル アジリティ'
+  },
+  'グラブさばきシャドウ': {
+    howto:['①グラブを持ち、捕球→送球の姿勢を作る','②前後左右にステップしながら動きを通す','③低い体勢を保つ'],
+    search:'グラブさばき 内野 基本'
+  },
+  'スパインツイスト': {
+    howto:['①仰向けで両腕を横に広げる','②膝を立ててそろえ、左右にゆっくり倒す','③肩は床から離さない'],
+    search:'スパインツイスト ストレッチ'
+  },
+  '体重移動ドリル': {
+    howto:['①打撃の構えから軸足に体重を乗せる','②前足にゆっくり体重を移す（テイクバック維持）','③タメと並進のリズムを体に覚えさせる'],
+    search:'打撃 体重移動 ドリル'
+  },
+  '片足バランス': {
+    howto:['①片足で立ち、両手は腰','②目を閉じてバランスを取る','③グラつくほど効く・無理せず壁の近くで'],
+    search:'バランストレーニング 片足'
+  },
+  '1ステップ・タオル': {
+    howto:['①タオルを握り、軸足だけ地面につける','②前足を1歩前に踏み出すと同時にタオルを振る','③並進と腕振りのタイミングを合わせる'],
+    search:'1ステップ タオル投手 ドリル'
+  },
+  'セットからの踏み込み': {
+    howto:['①セットポジションから素早く前足を踏み出す','②鏡 or 動画でフォームをチェック','③1.2秒以内に体重移動できるよう繰り返す'],
+    search:'セットポジション クイック'
+  },
+  'リストフリック': {
+    howto:['①ボール（テニス球でも可）を中指と人差し指で挟む','②手首だけのスナップで真上にトス','③中指で押し出す感覚・回転をかける'],
+    search:'リストフリック スピン 投手'
+  },
+  'シャドウ・クイック': {
+    howto:['①セットからクイックで投げる動作','②目標は1.2秒以内（家族にストップウォッチで計測してもらう）','③速さの中でフォームを崩さない'],
+    search:'クイック投球 練習 中学生'
+  }
+};
+function getGuide(name){
+  // 括弧書きを除いた基本名でルックアップ
+  const key = name.replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+  if(EXERCISE_GUIDES[key]) return EXERCISE_GUIDES[key];
+  // 部分一致で次善
+  for(const k of Object.keys(EXERCISE_GUIDES)){
+    if(key.includes(k) || k.includes(key)) return EXERCISE_GUIDES[k];
+  }
+  return null;
+}
+
+const WEEK_PITCHER = [
+  { day:'月', focus:'回転数① 指・前腕・リスト', color:'#facc15', items:[
+    { name:'タオルドリル（テイクバックから振り抜き）', set:'30回 × 3', why:'投球軌道で前腕回内＋手関節伸展を学習。スピン軸の安定。' },
+    { name:'リストカール（500mlペットボトル）',         set:'15回 × 3', why:'前腕屈筋群（FDS等）強化＝指先の押し出し力を底上げ。' },
+    { name:'リバースリストカール',                       set:'15回 × 3', why:'手関節伸展側を鍛え、リリース直前の制動力を上げる。' },
+    { name:'フィンガープッシュアップ（膝つきOK）',       set:'5〜10回 × 3', why:'指先・中手骨で支える→ピンチ力強化（スピンと相関）。' },
+    { name:'タオル絞り（左右）',                         set:'10秒 × 4', why:'前腕回内・回外の総合パワー。' },
+    { name:'シャドウピッチング（クイックモーション）',   set:'10球 × 3', why:'体重を「素早く前足に運ぶ」を反復。回転数低下原因の改善。' }
+  ]},
+  { day:'火', focus:'球速① 下半身・体幹', color:'#34d399', items:[
+    { name:'スクワット（フォーム重視・自重）',           set:'15回 × 3', why:'地面反力＝球速のエンジン。フォーム最優先で深く。' },
+    { name:'ブルガリアンスクワット（椅子使用）',         set:'左右10回 × 2', why:'軸足の片脚出力。投球の踏み込み足を強化。' },
+    { name:'片脚デッドリフト（手は腰、バランス）',       set:'左右10回 × 2', why:'並進動作で必要な片脚バランスとお尻の活動。' },
+    { name:'プランク',                                   set:'30秒 × 3', why:'体幹剛性が高いほど運動連鎖のロスが減る。' },
+    { name:'サイドプランク',                             set:'左右20秒 × 2', why:'骨盤の横ブレを抑える＝コントロール改善。' },
+    { name:'バードドッグ',                               set:'左右10回 × 2', why:'体幹安定＋肩甲帯の連動。' }
+  ]},
+  { day:'水', focus:'回転数② 肩甲帯・インナー', color:'#facc15', items:[
+    { name:'タオルドリル',                               set:'30回 × 3', why:'毎日少しずつ＝神経系の学習（運動学習）。' },
+    { name:'ペットボトル外旋（横向き）',                 set:'15回 × 3', why:'棘下筋・小円筋（インナー）→肩の安定で腕が走る。' },
+    { name:'Y-T-W 体操（うつ伏せ）',                     set:'各10回 × 2', why:'肩甲骨周りの活性化→腕の通り道を作る。' },
+    { name:'壁スライド（背中を壁につけ腕上下）',         set:'10回 × 3', why:'胸郭の伸展＋肩甲骨上方回旋の改善。' },
+    { name:'シャドウピッチング（普通モーション）',       set:'10球 × 3', why:'モーション全体を体に通す。フォーム動画もここで撮る。' }
+  ]},
+  { day:'木', focus:'球速② 全身瞬発（自重）※膝・腰に痛みあれば中止', color:'#34d399', items:[
+    { name:'ジャンプスクワット（着地は柔らかく）',       set:'10回 × 3', why:'下半身の瞬発力。膝・足首に違和感が出たら即中止（成長期は骨端線に配慮）。' },
+    { name:'バーピー',                                   set:'8回 × 3',  why:'全身の連動と心肺。連投時のスタミナ。' },
+    { name:'マウンテンクライマー',                       set:'30秒 × 3', why:'体幹×下半身の連動を高速で。' },
+    { name:'プッシュアップ（膝つきOK）',                 set:'10回 × 3', why:'胸・三角筋前部・体幹。リリース後の押し出しに貢献。' },
+    { name:'V字キープ',                                  set:'30秒 × 3', why:'腹圧（体幹剛性）→運動連鎖のロス削減。' }
+  ]},
+  { day:'金', focus:'回転数③ クイック特化', color:'#facc15', items:[
+    { name:'1ステップ・タオル（前足を素早く）',          set:'20回 × 3', why:'クイック時の並進不足→回転不足の主因。改善ドリル。' },
+    { name:'セットからの踏み込み（鏡 or 動画チェック）', set:'10回 × 3', why:'踏み込み足の接地角と骨盤回旋の早さ＝スピン源。' },
+    { name:'リストフリック（中指で押し出すイメージ）',   set:'20回 × 3', why:'中指のFDS関与＝スピン効率と相関（研究）。' },
+    { name:'片足バランス→踏み込み',                      set:'左右10回 × 2', why:'軸足の安定で初動が速くなる。' },
+    { name:'シャドウ・クイック（1.2秒以内目標）',        set:'10球 × 3', why:'クイック動作の自動化。タイムは保護者が計測。' }
+  ]},
+  { day:'土', focus:'柔軟・可動域（モビリティ）', color:'#60a5fa', items:[
+    { name:'股関節モビリティ（90/90）',                  set:'各10回',   why:'股関節の可動域UPで歩幅・回旋が伸びる。' },
+    { name:'胸椎回旋ストレッチ',                         set:'各10回',   why:'肩のしなりは胸椎から。猫背防止にも。' },
+    { name:'肩甲骨可動エクササイズ',                     set:'10回 × 3', why:'スピン源の上流を整える。' },
+    { name:'ハム＆ふくらはぎストレッチ',                 set:'各30秒 × 2', why:'下半身の伸展性。球速の前提条件。' },
+    { name:'呼吸ドリル（仰向け腹式 4-7-8）',              set:'5サイクル', why:'横隔膜＝体幹の天井。腹圧を作る練習。' }
+  ]},
+  { day:'日', focus:'アクティブレスト＋振り返り', color:'#94a3b8', items:[
+    { name:'ウォーキング 20分',                          set:'1回',       why:'血流促進。疲労抜き。' },
+    { name:'動的ストレッチ',                             set:'10分',      why:'翌週の準備。' },
+    { name:'フォーム動画チェック（今週ぶん）',           set:'10分',      why:'撮った動画を「フォーム」タブで確認。' },
+    { name:'来週の体重目標を確認',                       set:'1回',       why:'増量ペースが速すぎ/遅すぎを修正。' }
+  ]}
+];
+
+/* 野手・打撃強化版 1週間メニュー */
+const WEEK_FIELDER = [
+  { day:'月', focus:'打撃① 下半身・回旋パワー', color:'#facc15', items:[
+    { name:'スクワット（深く・フォーム重視）',           set:'15回 × 3', why:'下半身パワー＝バットスピードの源。地面反力を回旋へ。' },
+    { name:'ランジ（前後）',                             set:'左右10回 × 3', why:'踏み込み足の出力。打撃の体重移動を支える。' },
+    { name:'ロシアンツイスト（ペットボトル500ml）',      set:'20回 × 3', why:'体幹回旋パワー。バット振り出しの「ねじり戻し」を強化。' },
+    { name:'ヒップ−ショルダー・セパレーション素振り',     set:'10回 × 3', why:'腰→肩の順で回す「捻転差」がバットスピードを生む（研究で実証）。' },
+    { name:'軽量バット高速素振り（速さ重視）',           set:'20回 × 3', why:'速い動作の神経系学習。回数より「スピード」を意識。' }
+  ]},
+  { day:'火', focus:'走力 スプリント・アジリティ', color:'#34d399', items:[
+    { name:'10mダッシュ（全力）',                        set:'5本（間1分休）', why:'塁間ダッシュの再現。短く反復で爆発力。' },
+    { name:'切り返しダッシュ（5m前→反転→戻る）',         set:'8本', why:'盗塁・帰塁・打球追いの反応＋切り返し。' },
+    { name:'サイドステップ（左右）',                     set:'30秒 × 3', why:'守備の横移動。股関節の素早い切り替え。' },
+    { name:'ラダーステップ（テープで線引いて）',         set:'2分 × 3', why:'足さばきの細かさ。守備位置調整の素地。' },
+    { name:'バウンディング（片足→片足ジャンプ）',         set:'左右10回 × 2', why:'片脚出力。スタートダッシュの蹴り出し力。' }
+  ]},
+  { day:'水', focus:'打撃② スイング軌道・体幹', color:'#facc15', items:[
+    { name:'重い物素振り（バットにタオル巻き等）',       set:'20回 × 3', why:'スイング筋（広背・体幹）の出力増。重→軽で「相対的に速く」感じる。' },
+    { name:'軽量バット最速素振り',                       set:'20回 × 3', why:'実際の試合スピード。重い素振りとセットで効果倍。' },
+    { name:'プランク',                                   set:'30秒 × 3', why:'体幹剛性＝力の伝達ロス削減。' },
+    { name:'バードドッグ',                               set:'左右10回 × 2', why:'対角線の安定。回旋動作の土台。' },
+    { name:'胸椎回旋ストレッチ',                         set:'各10回',   why:'肩を回すための背骨の柔軟性。' }
+  ]},
+  { day:'木', focus:'守備・反応＋全身瞬発', color:'#34d399', items:[
+    { name:'ジャンプスクワット（着地は柔らかく）',       set:'10回 × 3', why:'下半身の瞬発力。打撃・送球・走塁すべての底上げ。' },
+    { name:'バーピー',                                   set:'8回 × 3',  why:'全身連動と心肺。試合終盤のスタミナ。' },
+    { name:'反応ステップ（前後左右）',                   set:'30秒 × 3', why:'打球反応の速さ。家族にランダムに号令出してもらうとさらに◎' },
+    { name:'グラブさばきシャドウ（捕球→送球姿勢）',     set:'20回 × 3', why:'実打球なしでも動きの精度を上げられる。' },
+    { name:'マウンテンクライマー',                       set:'30秒 × 3', why:'体幹×下半身の高速連動。' }
+  ]},
+  { day:'金', focus:'打撃③ 連動・コア仕上げ', color:'#facc15', items:[
+    { name:'ロシアンツイスト（ペットボトル）',           set:'25回 × 3', why:'回旋スピード強化（週後半に再強化）。' },
+    { name:'スパインツイスト（仰向け膝倒し）',           set:'左右10回 × 2', why:'股関節と胸椎の分離。捻転差を生むしなやかさ。' },
+    { name:'体重移動ドリル（軸足→踏み込み足）',          set:'10回 × 3', why:'打撃の並進動作。ステイバックして溜める感覚。' },
+    { name:'軽量バット連続高速素振り',                   set:'30回 × 3', why:'スピードの神経系学習を週末に焼き付け。' },
+    { name:'片脚バランス（目つぶり）',                   set:'左右30秒 × 2', why:'軸足の安定。打席で目を切らない感覚。' }
+  ]},
+  { day:'土', focus:'柔軟・可動域（モビリティ）', color:'#60a5fa', items:[
+    { name:'股関節モビリティ（90/90）',                  set:'各10回',   why:'股関節の可動域UP。スイング・走塁すべてに効く。' },
+    { name:'胸椎回旋ストレッチ',                         set:'各10回',   why:'バットの振り抜きは背中から。' },
+    { name:'肩甲骨可動エクササイズ',                     set:'10回 × 3', why:'送球の伸び・スイングの広さ。' },
+    { name:'ハム＆ふくらはぎストレッチ',                 set:'各30秒 × 2', why:'走力の前提条件。柔らかい筋肉ほど速い。' },
+    { name:'呼吸ドリル（仰向け腹式 4-7-8）',              set:'5サイクル', why:'体幹の天井＝横隔膜を整える。腹圧の練習。' }
+  ]},
+  { day:'日', focus:'アクティブレスト＋振り返り', color:'#94a3b8', items:[
+    { name:'ウォーキング 20分',                          set:'1回',       why:'血流促進。疲労抜き。' },
+    { name:'動的ストレッチ',                             set:'10分',      why:'翌週の準備。' },
+    { name:'打撃フォーム動画チェック',                   set:'10分',      why:'「フォーム」タブで自分のスイング軌道を確認。' },
+    { name:'来週の体重目標を確認',                       set:'1回',       why:'増量ペースを修正。' }
+  ]}
+];
+
+/* ポジションに応じて週メニューを返す */
+function getWeek(){
+  const pos = PROFILE().position || '投手';
+  return (pos === '投手' || pos === '投手兼野手') ? WEEK_PITCHER : WEEK_FIELDER;
+}
+
+/* エビデンス・知識タブ用 */
+const EVIDENCE = [
+  { title:'指のピンチ力（中指まわり）とスピン効率', body:'プロ投手と大学投手の研究で、握り潰す「クラッシュグリップ」よりも、人差し指・中指のピンチ力（特にFDS：深指屈筋）が速球のスピン効率と相関。中指の押し出しがカギ。', src:'センサー内蔵ボール研究（PMC, 2024）／JSCR 2021／D1 thesis 2024' },
+  { title:'前腕回内（プロネーション）と球速・変化量', body:'大学投手では前腕回内の強さがファストボールのスピン効率とチェンジアップの変化量を予測。リリース時に積極的に回内できる選手が有利。', src:'D1 collegiate baseball thesis 2024' },
+  { title:'下半身パワー → 球速', body:'ユース投手の研究で、軸足の地面反力で重心を本塁側へ推進し、踏み込み足の制動が運動連鎖を駆け上がるエネルギー源になる。脚が弱いと肩・肘の負担が増える。', src:'PMC9532595（ユース投手の下半身エネルギー研究）' },
+  { title:'中学生のレジスタンストレーニング安全性', body:'適切な指導とフォーム下では、思春期前後の筋力トレは安全で有益。むしろ怪我予防になる（フォーム第一・自重から）。', src:'NSCA Youth Resistance Training Position Statement' },
+  { title:'増量と栄養（中学生アスリート）', body:'三大栄養素（炭水化物・たんぱく質・脂質）を毎食。たんぱく質は1回で吸収できる量に限度があるため毎食20g前後に分散。練習後は炭水化物＋たんぱく質を速やかに。', src:'first-pitch.jp / 走研究所 / athtrition' },
+  { title:'回転数が下がる「クイック投球」の主因', body:'クイックは並進動作（軸足→前足への体重移動）を急ぐため、骨盤回旋が浅くなり、結果として腕の振りが短くなりスピンが落ちやすい。「軸足の安定＋前足を素早く強く接地」のドリルで改善。', src:'ASMI／投球バイオメカニクス一般' },
+  { title:'バットスピード = 体幹回旋＋ヒップ−ショルダー・セパレーション', body:'ユース打者の縦断研究で、腰（骨盤）が肩より先に回る「分離」が大きい選手ほどバット速度・打球速度が高い。下半身→体幹→腕の順で力を伝える。重い物素振り＋軽量バット高速素振りの組合せが有効。', src:'PMC10683358（ユース打撃 縦断研究）／NSCA Coach' },
+  { title:'メディシンボール／代用ペットボトル訓練と打撃', body:'メディシンボール回旋投げは打撃速度向上に推奨されるトレーニング。家庭ではペットボトル500ml両手持ちでロシアンツイスト/サイドスロー動作で代用可能。', src:'WKU IJES（メディシンボール訓練研究）' },
+  { title:'若年層の塁間スプリント・アジリティ訓練', body:'10m前後の短距離反復ダッシュと方向転換ドリルは、塁間到達タイム・守備の反応速度の両方を改善する。週2回・各10〜15分でOK。', src:'スポーツ科学一般／NSCA youth guidelines' }
+];
+
+/* ============================================================
+   ストレージ
+   ============================================================ */
+const KEY = 'daisuke_pitcher_v1';
+function load(){
+  try{ return JSON.parse(localStorage.getItem(KEY)) || {}; }catch(e){ return {}; }
+}
+function save(s){ localStorage.setItem(KEY, JSON.stringify(s)); }
+let state = Object.assign({
+  done: {},        // { 'YYYY-MM-DD#曜日#i' : true }
+  weights: [],     // [{date, kg}]
+  foods: {},       // { 'YYYY-MM-DD' : [{k,kcal,p,t(meal)}] }
+  notes: {},       // { 'YYYY-MM-DD' : 'memo' }
+  photos: [],      // [{date, dataUrl, memo}]
+  customSets: {}, // { 'メニュー名': 'カスタムセット文字列' } 各メニューの回数カスタム
+  lastBackupAt: 0, // タイムスタンプ。書出ボタン押下時に更新
+  welcomeSeen: false // 初回Welcome画面表示済み
+}, load());
+// 既存ユーザー保護：プロフィールがあるならWelcome既読扱い
+if(state.profile && !state.welcomeSeen) state.welcomeSeen = true;
+function persist(){
+  try{ save(state); }
+  catch(e){
+    // localStorage 容量オーバー対策（主に写真）
+    alert('保存容量がいっぱいです。フォームタブで古い写真を1〜2枚削除してください。');
+  }
+  refreshHeader();
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// やり方ガイドのモーダル表示
+// セット数のカスタマイズを取得（カスタムがあればそれ、なければデフォルト）
+function getSet(item){
+  return (state.customSets && state.customSets[item.name]) || item.set;
+}
+function isCustom(item){
+  return !!(state.customSets && state.customSets[item.name]);
+}
+// セット数編集モーダル
+function openSetEditModal(item, onSaved){
+  const current = getSet(item);
+  const overlay = document.createElement('div');
+  overlay.className = 'set-edit-overlay fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-2';
+  overlay.innerHTML = `
+    <div class="card p-4 w-full sm:max-w-md" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-xs text-slate-400">セット数を編集</div>
+          <div class="font-bold text-base">${esc(item.name)}</div>
+        </div>
+        <button class="btn-ghost px-2 py-1 text-sm" id="seClose">×</button>
+      </div>
+      <div class="mt-3">
+        <div class="text-[10px] text-slate-400 mb-1">いまの設定</div>
+        <input id="seInput" class="num-input" value="${esc(current)}" placeholder="例：20回 × 3">
+        <div class="text-[10px] text-slate-500 mt-1">最初の値：${esc(item.set)}</div>
+        <div class="text-[10px] text-yellow-300 mt-2">💡 自分に合った回数に調整してOK。痛みが出る/きつすぎる場合は減らそう。</div>
+      </div>
+      <div class="flex gap-2 mt-4">
+        <button class="btn flex-1" id="seSave">保存</button>
+        <button class="btn-ghost" id="seReset">最初に戻す</button>
+      </div>
+    </div>
+  `;
+  let dirty = false;
+  const close = (force)=>{
+    if(!force && dirty){
+      if(!confirm('変更を保存していません。閉じてもいい？')) return;
+    }
+    overlay.remove();
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', escClose);
+  };
+  const escClose = (e)=>{ if(e.key==='Escape') close(); };
+  overlay.onclick = ()=>close();
+  document.body.appendChild(overlay);
+  document.body.style.overflow = 'hidden';
+  document.addEventListener('keydown', escClose);
+  const input = overlay.querySelector('#seInput');
+  setTimeout(()=>{ input.focus(); input.select(); }, 50);
+  input.addEventListener('input', ()=>{ dirty = (input.value.trim() !== current); });
+  overlay.querySelector('#seClose').onclick = ()=>close();
+  overlay.querySelector('#seSave').onclick = ()=>{
+    const val = input.value.trim();
+    // 簡易バリデーション：数字 or 「回/秒/分/セット/×/x/分」のどれかを含む
+    if(val && val !== item.set && !/[0-9０-９回秒分セット×x]/i.test(val)){
+      alert('回数の書き方が変な気がする。例：「20回 × 3」「30秒 × 2」「左右10回」など');
+      return;
+    }
+    if(!state.customSets) state.customSets = {};
+    if(!val || val === item.set) delete state.customSets[item.name];
+    else state.customSets[item.name] = val;
+    persist();
+    dirty = false;
+    close(true);
+    if(onSaved) onSaved();
+  };
+  overlay.querySelector('#seReset').onclick = ()=>{
+    if(state.customSets) delete state.customSets[item.name];
+    persist();
+    dirty = false;
+    close(true);
+    if(onSaved) onSaved();
+  };
+}
+
+function openGuideModal(item){
+  // 多重open防止：既存のモーダルがあれば閉じる
+  document.querySelectorAll('.guide-modal-overlay').forEach(m=>m.remove());
+  const g = getGuide(item.name);
+  const ytQuery = encodeURIComponent((g && g.search) || (item.name + ' やり方'));
+  const ytUrl = `https://www.youtube.com/results?search_query=${ytQuery}`;
+  const steps = (g && g.howto) || ['手順データの準備中です。下のYouTube検索で動画を探してみてね。'];
+  const overlay = document.createElement('div');
+  overlay.className = 'guide-modal-overlay fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-2';
+  overlay.innerHTML = `
+    <div class="card p-4 w-full sm:max-w-md max-h-[85vh] overflow-auto" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-xs text-slate-400">やり方</div>
+          <div class="font-bold text-base">${esc(item.name)}</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">${esc(getSet(item))}${isCustom(item)?' <span class="chip" style="background:#3b1d05;color:#fdba74">✏️ カスタム</span>':''}</div>
+        </div>
+        <button class="btn-ghost px-2 py-1 text-sm" id="gClose">×</button>
+      </div>
+      <div class="mt-3">
+        <div class="text-[10px] text-yellow-300 mb-1">📝 手順</div>
+        <ol class="text-sm space-y-1.5 list-decimal pl-5">
+          ${steps.map(s=>`<li>${esc(s.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, ''))}</li>`).join('')}
+        </ol>
+      </div>
+      <div class="mt-3">
+        <div class="text-[10px] text-emerald-300 mb-1">💡 なぜ？</div>
+        <div class="text-xs text-slate-300">${esc(item.why)}</div>
+      </div>
+      <a href="${ytUrl}" target="_blank" rel="noopener" class="btn w-full mt-4 text-center block">🎬 YouTubeで動画を探す</a>
+      <div class="text-[10px] text-slate-500 mt-2">※ 動画は外部サイト（YouTube）が開きます。色んな動画を見比べてみてね。</div>
+    </div>
+  `;
+  const close = ()=>{
+    overlay.remove();
+    document.body.style.overflow = '';
+    document.removeEventListener('keydown', escClose);
+  };
+  const escClose = (e)=>{ if(e.key==='Escape') close(); };
+  overlay.onclick = close;
+  document.body.appendChild(overlay);
+  document.body.style.overflow = 'hidden';  // 背景スクロールロック
+  document.addEventListener('keydown', escClose);
+  overlay.querySelector('#gClose').onclick = close;
+}
+// 写真を最大長辺800pxに縮小（容量対策）
+function compressImage(file, max=800){
+  return new Promise(resolve=>{
+    const r = new FileReader();
+    r.onload = ev =>{
+      const img = new Image();
+      img.onload = ()=>{
+        let w = img.width, h = img.height;
+        if(w>h && w>max){ h = h*max/w; w = max; }
+        else if(h>max){ w = w*max/h; h = max; }
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/jpeg', 0.75));
+      };
+      img.src = ev.target.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+/* ============================================================
+   ユーティリティ
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const today = () => new Date().toISOString().slice(0,10);
+const todayDow = () => ['日','月','火','水','木','金','土'][new Date().getDay()];
+function fmtDate(d){ const dt=new Date(d); return `${dt.getMonth()+1}/${dt.getDate()}(${'日月火水木金土'[dt.getDay()]})`; }
+function PROFILE(){ return state.profile || DEFAULT_PROFILE; }
+function NUTRI_TARGET(){ return getNutriTarget(PROFILE()); }
+function latestWeight(){ const a=state.weights; return a.length? a[a.length-1].kg : (PROFILE().baseWeight || PROFILE().weight); }
+function refreshHeader(){
+  const p = PROFILE();
+  $('#todayLabel').textContent = `${fmtDate(today())}・${p.grade}${p.name||''}`;
+  $('#hdrWeight').textContent = `${latestWeight()} kg`;
+  $('#appTitle').textContent = p.name ? `⚾ ${p.name}の${p.position||'選手'}ノート` : '⚾ 投手・選手ノート';
+}
+function refreshDiag(){
+  const f = (location.protocol==='file:')?'⚠ file://':'🌐 ' + location.protocol.replace(':','');
+  const ls = (function(){ try{ localStorage.setItem('_t','1'); localStorage.removeItem('_t'); return '✅保存OK'; }catch(e){ return '⚠保存NG'; } })();
+  const inIframe = (window.top !== window.self) ? '⚠iframe（新タブ推奨）' : '✅単独表示';
+  const sw = ('serviceWorker' in navigator) ? '✅PWA可' : '—';
+  $('#diag').innerHTML = `<span>${f}</span><span>${ls}</span><span>${inIframe}</span><span>${sw}</span>`;
+  if (window.top !== window.self){
+    const a = document.createElement('a');
+    a.href = location.href; a.target='_blank';
+    a.className='underline text-yellow-300';
+    a.textContent='→ 新しいタブで開く（推奨）';
+    $('#diag').appendChild(a);
+  }
+}
+
+/* ============================================================
+   タブ切替
+   ============================================================ */
+let currentTab = 'home';
+document.querySelectorAll('nav button').forEach(b=>{
+  b.addEventListener('click', ()=>{ currentTab = b.dataset.tab; render(); });
+});
+
+// ストリーク計算（連続日数・過去最高・空白日数）
+function calcStreak(){
+  const dates = new Set();
+  Object.keys(state.done || {}).forEach(k => {
+    const d = k.split('#')[0];
+    if(/^\d{4}-\d{2}-\d{2}$/.test(d)) dates.add(d);
+  });
+  if(dates.size === 0) return { current:0, longest:0, daysSince:null, hasActivity:false };
+  const sorted = [...dates].sort();
+  // 過去最高（任意の連続）
+  let longest = 1, run = 1;
+  for(let i=1; i<sorted.length; i++){
+    const prev = new Date(sorted[i-1]);
+    const curr = new Date(sorted[i]);
+    const diff = Math.round((curr - prev) / 86400000);
+    if(diff === 1) run++;
+    else { longest = Math.max(longest, run); run = 1; }
+  }
+  longest = Math.max(longest, run);
+  // 現在の連続（今日または昨日が起点でないと切れる）
+  const todayStr = today();
+  const yStr = new Date(Date.now() - 86400000).toISOString().slice(0,10);
+  const latest = sorted[sorted.length - 1];
+  let current = 0;
+  if(latest === todayStr || latest === yStr){
+    let d = new Date(latest);
+    while(dates.has(d.toISOString().slice(0,10))){
+      current++;
+      d.setDate(d.getDate() - 1);
+    }
+  }
+  const daysSince = Math.round((new Date(todayStr) - new Date(latest)) / 86400000);
+  return { current, longest, daysSince, hasActivity:true };
+}
+
+/* ============================================================
+   Welcome画面（初回起動・LP連動で世界観を伝える）
+   ============================================================ */
+function renderWelcome(v){
+  v.innerHTML = `
+    <section class="card p-6 text-center">
+      <div class="text-5xl mb-2">⚾</div>
+      <h2 class="text-2xl font-bold text-yellow-300">Diamond Note</h2>
+      <div class="text-sm text-slate-300 mt-2">全国までの道のり、ここから記録しよう</div>
+    </section>
+    <section class="card p-4 space-y-4">
+      <div class="text-xs text-slate-400 font-bold">このアプリでできること</div>
+      <div class="flex items-start gap-3">
+        <div class="text-2xl">📖</div>
+        <div class="flex-1">
+          <div class="font-bold text-sm">動画つき・週7日のメニュー</div>
+          <div class="text-[11px] text-slate-400">投手/野手 自動切替・「やり方」ボタンでYouTube動画も</div>
+        </div>
+      </div>
+      <div class="flex items-start gap-3">
+        <div class="text-2xl">🍱</div>
+        <div class="flex-1">
+          <div class="font-bold text-sm">食事カロリーをカンタン記録</div>
+          <div class="text-[11px] text-slate-400">コンビニ・ファミレス・マック・スーパー総菜まで対応</div>
+        </div>
+      </div>
+      <div class="flex items-start gap-3">
+        <div class="text-2xl">📈</div>
+        <div class="flex-1">
+          <div class="font-bold text-sm">体重・成長を見える化</div>
+          <div class="text-[11px] text-slate-400">毎日の積み重ねがグラフに。連続日数も自動で記録</div>
+        </div>
+      </div>
+      <div class="flex items-start gap-3">
+        <div class="text-2xl">🔒</div>
+        <div class="flex-1">
+          <div class="font-bold text-sm">データはこのスマホの中だけ</div>
+          <div class="text-[11px] text-slate-400">他人には見えません・外部に送られません</div>
+        </div>
+      </div>
+    </section>
+    <button class="btn w-full py-3 text-base" id="welcomeStart">始める →</button>
+    <div class="text-[10px] text-slate-500 text-center px-4">野球指導の現場知見と公開研究エビデンスをもとに設計／毎週改善中</div>
+  `;
+  v.querySelector('#welcomeStart').onclick = ()=>{
+    state.welcomeSeen = true;
+    persist();
+    render();
+  };
+}
+
+function render(){
+  // 初回起動：Welcome → プロフィール入力
+  if(!state.profile){
+    document.querySelector('nav').style.display = 'none';
+    const v = $('#view');
+    v.innerHTML = '';
+    if(!state.welcomeSeen){
+      renderWelcome(v);
+    } else {
+      renderSetup(v);
+    }
+    refreshHeader();
+    window.scrollTo(0,0);
+    return;
+  }
+  document.querySelector('nav').style.display = '';
+  document.querySelectorAll('nav button').forEach(b=>{
+    b.classList.toggle('tab-active', b.dataset.tab===currentTab);
+  });
+  const v = $('#view');
+  v.innerHTML = '';
+  ({home:renderHome, menu:renderMenu, food:renderFood, weight:renderWeight, form:renderForm, learn:renderLearn, profile:renderProfile})[currentTab](v);
+  refreshHeader();
+  window.scrollTo(0,0);
+}
+
+/* ============================================================
+   初回プロフィール入力
+   ============================================================ */
+function renderSetup(v){
+  v.innerHTML = `
+    <section class="card p-4">
+      <div class="text-yellow-300 font-bold text-lg">⚾ はじめに、自分のことを教えてね</div>
+      <div class="text-xs text-slate-400 mt-1">この情報をもとに、メニューとカロリーが自動でセットされます。後から編集できます。</div>
+    </section>
+    <section class="card p-4 space-y-3">
+      <label class="block">
+        <span class="text-xs text-slate-400">名前</span>
+        <input id="pf_name" class="num-input mt-1" placeholder="例：太郎" maxlength="20">
+      </label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block">
+          <span class="text-xs text-slate-400">学年</span>
+          <select id="pf_grade" class="num-input mt-1">
+            ${['小3','小4','小5','小6','中1','中2','中3','高1','高2','高3'].map(g=>`<option ${g==='中1'?'selected':''}>${g}</option>`).join('')}
+          </select>
+        </label>
+        <label class="block">
+          <span class="text-xs text-slate-400">年齢</span>
+          <input id="pf_age" class="num-input mt-1" type="number" value="13" min="8" max="18">
+        </label>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block">
+          <span class="text-xs text-slate-400">身長 (cm)</span>
+          <input id="pf_height" class="num-input mt-1" type="number" value="155" min="100" max="200">
+        </label>
+        <label class="block">
+          <span class="text-xs text-slate-400">体重 (kg)</span>
+          <input id="pf_weight" class="num-input mt-1" type="number" step="0.1" value="45" min="20" max="120">
+        </label>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block">
+          <span class="text-xs text-slate-400">投げ</span>
+          <select id="pf_throws" class="num-input mt-1"><option>右投げ</option><option>左投げ</option></select>
+        </label>
+        <label class="block">
+          <span class="text-xs text-slate-400">打ち</span>
+          <select id="pf_bats" class="num-input mt-1"><option>右打ち</option><option>左打ち</option><option>両打ち</option></select>
+        </label>
+      </div>
+      <label class="block">
+        <span class="text-xs text-slate-400">ポジション</span>
+        <select id="pf_position" class="num-input mt-1">
+          <option>投手</option><option>捕手</option><option>内野手</option><option>外野手</option><option>投手兼野手</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-400">最優先の目標（1番直したいこと）</span>
+        <select id="pf_goal1" class="num-input mt-1">
+          <option>回転数アップ（最優先）</option>
+          <option>球速アップ</option>
+          <option>コントロール改善</option>
+          <option>クイック投球の改善</option>
+          <option>変化球の精度</option>
+          <option>打撃力アップ</option>
+          <option>走力アップ</option>
+          <option>守備力アップ</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-400">次の目標</span>
+        <select id="pf_goal2" class="num-input mt-1">
+          <option>球速 +5 km/h</option>
+          <option>体重 +3kg（増量）</option>
+          <option>体幹強化</option>
+          <option>柔軟性アップ</option>
+          <option>怪我予防（インナー強化）</option>
+          <option>スタミナアップ</option>
+        </select>
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-400">目標体重（何kg増やす？ 増やさないなら 0）</span>
+        <input id="pf_goalw" class="num-input mt-1" type="number" value="3" min="0" max="10">
+      </label>
+      <button class="btn w-full mt-2" id="pf_start">この内容で始める →</button>
+      <div class="text-[10px] text-slate-500 text-center">入力した情報はこのスマホの中だけに保存されます（外部送信なし）</div>
+    </section>
+  `;
+  v.querySelector('#pf_start').onclick = ()=>{
+    const name = v.querySelector('#pf_name').value.trim();
+    if(!name){ alert('名前を入れてね'); return; }
+    const height = parseInt(v.querySelector('#pf_height').value)||155;
+    const weight = parseFloat(v.querySelector('#pf_weight').value)||45;
+    const age = parseInt(v.querySelector('#pf_age').value)||13;
+    state.profile = {
+      name,
+      age,
+      grade: v.querySelector('#pf_grade').value,
+      sport: '軟式野球',
+      position: v.querySelector('#pf_position').value,
+      height, weight, baseWeight: weight,
+      throws: v.querySelector('#pf_throws').value,
+      bats: v.querySelector('#pf_bats').value,
+      goal1: v.querySelector('#pf_goal1').value,
+      goal2: v.querySelector('#pf_goal2').value,
+      goalWeightDelta: parseInt(v.querySelector('#pf_goalw').value)||0,
+      startDate: today()
+    };
+    persist();
+    currentTab = 'home';
+    render();
+  };
+}
+
+/* プロフィール編集（知識タブから飛ぶ） */
+function renderProfile(v){
+  const p = PROFILE();
+  v.innerHTML = `
+    <section class="card p-4">
+      <div class="text-yellow-300 font-bold">プロフィール編集</div>
+      <div class="text-xs text-slate-400 mt-1">身長・体重が変わったら更新してね</div>
+    </section>
+    <section class="card p-4 space-y-3">
+      <label class="block"><span class="text-xs text-slate-400">名前</span><input id="pe_name" class="num-input mt-1" value="${esc(p.name||'')}"></label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block"><span class="text-xs text-slate-400">学年</span>
+          <select id="pe_grade" class="num-input mt-1">${['小3','小4','小5','小6','中1','中2','中3','高1','高2','高3'].map(g=>`<option ${g===p.grade?'selected':''}>${g}</option>`).join('')}</select>
+        </label>
+        <label class="block"><span class="text-xs text-slate-400">年齢</span><input id="pe_age" class="num-input mt-1" type="number" value="${p.age}"></label>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="block"><span class="text-xs text-slate-400">身長 (cm)</span><input id="pe_height" class="num-input mt-1" type="number" value="${p.height}"></label>
+        <label class="block"><span class="text-xs text-slate-400">現在体重 (kg)</span><input id="pe_weight" class="num-input mt-1" type="number" step="0.1" value="${p.weight}"></label>
+      </div>
+      <label class="block"><span class="text-xs text-slate-400">ポジション</span>
+        <select id="pe_position" class="num-input mt-1">${['投手','捕手','内野手','外野手','投手兼野手'].map(g=>`<option ${g===p.position?'selected':''}>${g}</option>`).join('')}</select>
+      </label>
+      <label class="block"><span class="text-xs text-slate-400">最優先の目標</span><input id="pe_goal1" class="num-input mt-1" value="${esc(p.goal1||'')}"></label>
+      <label class="block"><span class="text-xs text-slate-400">次の目標</span><input id="pe_goal2" class="num-input mt-1" value="${esc(p.goal2||'')}"></label>
+      <label class="block"><span class="text-xs text-slate-400">目標 +○kg</span><input id="pe_goalw" class="num-input mt-1" type="number" value="${p.goalWeightDelta||0}"></label>
+      <div class="flex gap-2">
+        <button class="btn flex-1" id="pe_save">保存</button>
+        <button class="btn-ghost" id="pe_back">戻る</button>
+      </div>
+    </section>
+    <section class="card p-3 text-[11px] text-slate-400">
+      <div>📊 計算された目標カロリー（自動）</div>
+      <div class="text-yellow-300 font-bold mt-1">${NUTRI_TARGET().kcal} kcal / たんぱく質 ${NUTRI_TARGET().protein}g</div>
+      <div class="mt-1 text-slate-500">※ 体重・身長を変えるとここも自動更新</div>
+    </section>
+  `;
+  v.querySelector('#pe_save').onclick = ()=>{
+    state.profile.name = v.querySelector('#pe_name').value.trim() || state.profile.name;
+    state.profile.grade = v.querySelector('#pe_grade').value;
+    state.profile.age = parseInt(v.querySelector('#pe_age').value)||state.profile.age;
+    state.profile.height = parseInt(v.querySelector('#pe_height').value)||state.profile.height;
+    state.profile.weight = parseFloat(v.querySelector('#pe_weight').value)||state.profile.weight;
+    state.profile.position = v.querySelector('#pe_position').value;
+    state.profile.goal1 = v.querySelector('#pe_goal1').value;
+    state.profile.goal2 = v.querySelector('#pe_goal2').value;
+    state.profile.goalWeightDelta = parseInt(v.querySelector('#pe_goalw').value)||0;
+    persist();
+    alert('保存しました');
+    currentTab='learn'; render();
+  };
+  v.querySelector('#pe_back').onclick = ()=>{ currentTab='learn'; render(); };
+}
+
+/* ============================================================
+   ホーム
+   ============================================================ */
+function renderHome(v){
+  const dow = todayDow();
+  const W = getWeek();
+  const td = W.find(w=>w.day===dow) || W[0];
+  const isP = (PROFILE().position==='投手' || PROFILE().position==='投手兼野手');
+  const versionLabel = isP ? '投手版' : '野手版';
+  const doneCount = td.items.filter((_,i)=>state.done[`${today()}#${dow}#${i}`]).length;
+  const pct = Math.round(doneCount/td.items.length*100);
+
+  // 今日の摂取
+  const fs = (state.foods[today()]||[]);
+  const kcal = fs.reduce((s,x)=>s+x.kcal,0);
+  const prot = fs.reduce((s,x)=>s+x.p,0);
+
+  // ストリーク・バックアップ状況
+  const streak = calcStreak();
+  const backupDays = state.lastBackupAt ? Math.round((Date.now() - state.lastBackupAt) / 86400000) : null;
+  const backupWarn = backupDays === null ? (Object.keys(state.done||{}).length > 0 || state.weights.length > 0) : backupDays >= 7;
+  const showReturn = streak.hasActivity && streak.daysSince !== null && streak.daysSince >= 2 && streak.daysSince <= 30;
+
+  v.innerHTML = `
+    ${showReturn ? `
+    <section class="card p-3" style="background:rgba(59,130,246,0.12);border-color:rgba(59,130,246,0.35)">
+      <div class="text-sm">👋 ${streak.daysSince}日ぶり！おかえり</div>
+      <div class="text-[11px] text-slate-300 mt-0.5">記録はぜんぶ残ってます。今日もちょっとずつ。</div>
+    </section>
+    ` : ''}
+
+    <section class="grid grid-cols-2 gap-3">
+      <div class="card p-3">
+        <div class="text-[10px] text-slate-400">🔥 連続日数</div>
+        <div class="text-2xl font-bold ${streak.current>0?'text-orange-300':'text-slate-500'}">${streak.current}<span class="text-xs text-slate-400"> 日</span></div>
+        <div class="text-[10px] text-slate-500 mt-0.5">過去最高 ${streak.longest}日</div>
+      </div>
+      <button class="card p-3 text-left ${backupWarn?'':''}" id="backupBtn" style="${backupWarn?'background:rgba(180,83,9,0.18);border-color:rgba(217,119,6,0.45)':''}">
+        <div class="text-[10px] ${backupWarn?'text-amber-200':'text-slate-400'}">💾 バックアップ</div>
+        <div class="text-sm font-bold ${backupWarn?'text-amber-200':'text-slate-200'} mt-0.5">
+          ${state.lastBackupAt ? `${backupDays}日前` : 'まだ未実施'}
+        </div>
+        <div class="text-[10px] ${backupWarn?'text-amber-300':'text-slate-500'} mt-0.5">タップで取得 →</div>
+      </button>
+    </section>
+
+    <section class="card p-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-xs text-slate-400">今日のメニュー <span class="chip ${isP?'chip-y':'chip-g'}">${versionLabel}</span></div>
+          <div class="text-lg font-bold">${dow}曜 <span style="color:${td.color}">●</span> ${esc(td.focus)}</div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-slate-400">完了</div>
+          <div class="text-2xl font-bold" style="color:${td.color}">${doneCount}/${td.items.length}</div>
+        </div>
+      </div>
+      <div class="mt-2 h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div class="h-full" style="width:${pct}%; background:${td.color}"></div>
+      </div>
+    </section>
+
+    <section class="card p-4">
+      <div class="text-xs text-slate-400 mb-2">今日のチェックリスト</div>
+      <div class="space-y-2" id="todayList"></div>
+    </section>
+
+    <section class="grid grid-cols-2 gap-3">
+      <div class="card p-3">
+        <div class="text-[10px] text-slate-400">今日の摂取</div>
+        <div class="text-xl font-bold text-yellow-300">${kcal}<span class="text-xs text-slate-400"> / ${NUTRI_TARGET().kcal}kcal</span></div>
+        <div class="text-[10px] text-slate-400 mt-1">たんぱく質 ${prot} / ${NUTRI_TARGET().protein}g</div>
+      </div>
+      <div class="card p-3">
+        <div class="text-[10px] text-slate-400">体重 (最新)</div>
+        <div class="text-xl font-bold text-yellow-300">${latestWeight()}<span class="text-xs text-slate-400"> kg</span></div>
+        <div class="text-[10px] text-slate-400 mt-1">スタート ${PROFILE().baseWeight||PROFILE().weight}kg → 目標 +${PROFILE().goalWeightDelta||3}kg</div>
+      </div>
+    </section>
+
+    <section class="card p-3">
+      <div class="text-xs text-slate-400">${esc(PROFILE().name)}の目標</div>
+      <ul class="text-sm mt-1 space-y-1">
+        <li>① <span class="chip chip-y">最優先</span> ${esc(PROFILE().goal1||'—')}</li>
+        <li>② <span class="chip chip-g">次</span> ${esc(PROFILE().goal2||'—')}</li>
+        <li>③ 体幹・柔軟・フォーム改善</li>
+      </ul>
+      <div class="text-[10px] text-slate-500 mt-2">${esc(PROFILE().grade)} / ${PROFILE().height}cm / ${PROFILE().weight}kg / ${esc(PROFILE().throws)}${esc(PROFILE().bats)} / ${esc(PROFILE().sport)}</div>
+    </section>
+  `;
+
+  // バックアップボタン：即JSON書出＋タイムスタンプ更新
+  const bbtn = v.querySelector('#backupBtn');
+  if(bbtn) bbtn.onclick = ()=>{
+    try{
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `diamond_note_${(PROFILE().name||'me').replace(/[^\w぀-ヿ一-鿿]/g,'')}_${today()}.json`;
+      a.click();
+      state.lastBackupAt = Date.now();
+      persist();
+      render();
+    }catch(e){
+      alert('バックアップに失敗しました。もう一度試してください。');
+    }
+  };
+
+  const list = v.querySelector('#todayList');
+  td.items.forEach((it,i)=>{
+    const key = `${today()}#${dow}#${i}`;
+    const done = !!state.done[key];
+    const row = document.createElement('div');
+    row.className = `flex gap-3 p-3 rounded-xl border ${done?'ring-done':'border-slate-700 bg-slate-900'}`;
+    const custom = isCustom(it);
+    row.innerHTML = `
+      <input type="checkbox" ${done?'checked':''} class="mt-1 w-5 h-5 accent-emerald-400">
+      <div class="flex-1">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-sm font-bold ${done?'line-through text-slate-400':''}">${esc(it.name)}</div>
+            <div class="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
+              <span class="${custom?'text-orange-300 font-bold':''}">${esc(getSet(it))}</span>
+              ${custom?'<span class="chip" style="background:#3b1d05;color:#fdba74">✏️ カスタム</span>':''}
+              <button class="text-[10px] underline text-slate-400 set-edit-btn">回数を変える</button>
+            </div>
+          </div>
+          <button class="btn-ghost text-[10px] px-2 py-1 whitespace-nowrap guide-btn">📖 やり方</button>
+        </div>
+        <details class="mt-1"><summary class="text-[11px] text-yellow-300">なぜ？ <span class="arr">▶</span></summary>
+          <div class="text-[11px] text-slate-300 mt-1">${esc(it.why)}</div>
+        </details>
+      </div>
+    `;
+    row.querySelector('input').addEventListener('change', e=>{
+      if(e.target.checked) state.done[key]=true; else delete state.done[key];
+      persist(); render();
+    });
+    row.querySelector('.guide-btn').addEventListener('click', e=>{
+      e.stopPropagation();
+      openGuideModal(it);
+    });
+    row.querySelector('.set-edit-btn').addEventListener('click', e=>{
+      e.stopPropagation();
+      openSetEditModal(it, ()=>render());
+    });
+    list.appendChild(row);
+  });
+}
+
+/* ============================================================
+   週メニュー
+   ============================================================ */
+function renderMenu(v){
+  v.innerHTML = `<div class="text-xs text-slate-400">1週間メニュー（曜日タップで開閉）</div>`;
+  getWeek().forEach((w)=>{
+    const det = document.createElement('details');
+    det.className = 'card p-3';
+    if(w.day===todayDow()) det.open = true;
+    det.innerHTML = `
+      <summary class="flex items-center justify-between">
+        <div class="font-bold"><span style="color:${w.color}">●</span> ${w.day}曜 — ${w.focus}</div>
+        <span class="arr text-slate-500">▶</span>
+      </summary>
+      <div class="mt-3 space-y-2"></div>
+    `;
+    const box = det.querySelector('div');
+    const isToday = w.day === todayDow();
+    w.items.forEach((it,i)=>{
+      const key = `${today()}#${w.day}#${i}`;
+      const done = !!state.done[key];
+      const custom = isCustom(it);
+      const row = document.createElement('div');
+      row.className = `flex gap-3 p-2 rounded-lg border ${done?'ring-done':'border-slate-700'} ${isToday?'':'opacity-60'}`;
+      row.innerHTML = `
+        <input type="checkbox" ${done?'checked':''} ${isToday?'':'disabled'} class="mt-1 w-5 h-5 accent-emerald-400">
+        <div class="flex-1">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-sm">${esc(it.name)}</div>
+              <div class="text-[11px] text-slate-400 flex items-center gap-1.5 flex-wrap">
+                <span class="${custom?'text-orange-300 font-bold':''}">${esc(getSet(it))}</span>
+                ${custom?'<span class="chip" style="background:#3b1d05;color:#fdba74">✏️</span>':''}
+                <button class="text-[10px] underline text-slate-400 set-edit-btn">回数を変える</button>
+              </div>
+            </div>
+            <button class="btn-ghost text-[10px] px-2 py-0.5 whitespace-nowrap guide-btn">📖</button>
+          </div>
+          <div class="text-[11px] text-slate-300 mt-0.5">💡 ${esc(it.why)}</div>
+        </div>
+      `;
+      row.querySelector('input').addEventListener('change', e=>{
+        if(e.target.checked) state.done[key]=true; else delete state.done[key];
+        persist();
+      });
+      row.querySelector('.guide-btn').addEventListener('click', e=>{
+        e.stopPropagation();
+        openGuideModal(it);
+      });
+      row.querySelector('.set-edit-btn').addEventListener('click', e=>{
+        e.stopPropagation();
+        openSetEditModal(it, ()=>render());
+      });
+      box.appendChild(row);
+    });
+    if(!isToday){
+      const note = document.createElement('div');
+      note.className='text-[10px] text-slate-500 mt-1';
+      note.textContent='※ チェックは「今日（'+todayDow()+'曜）」だけ。内容の確認・予習にどうぞ。';
+      box.appendChild(note);
+    }
+    v.appendChild(det);
+  });
+
+  // 今週の達成率
+  const summary = document.createElement('section');
+  summary.className='card p-3';
+  const W2 = getWeek();
+  const total = W2.reduce((s,w)=>s+w.items.length,0);
+  const doneN = W2.reduce((s,w)=>s+w.items.filter((_,i)=>state.done[`${today()}#${w.day}#${i}`]).length,0);
+  summary.innerHTML = `<div class="text-xs text-slate-400">今日時点の完了</div>
+    <div class="text-xl font-bold text-yellow-300">${doneN} / ${total}</div>
+    <div class="text-[10px] text-slate-500 mt-1">※ 翌日になると今日ぶんのチェックは新しい日付に切り替わるため0からスタート</div>`;
+  v.appendChild(summary);
+}
+
+/* ============================================================
+   食事タブ
+   ============================================================ */
+function renderFood(v){
+  const fs = state.foods[today()] || [];
+  const kcal = fs.reduce((s,x)=>s+x.kcal,0);
+  const prot = fs.reduce((s,x)=>s+x.p,0);
+
+  v.innerHTML = `
+    <section class="card p-4">
+      <div class="text-xs text-slate-400">今日の合計</div>
+      <div class="flex justify-between items-end">
+        <div>
+          <div class="text-2xl font-bold text-yellow-300">${kcal} <span class="text-sm text-slate-400">kcal</span></div>
+          <div class="text-[10px] text-slate-400">目標 ${NUTRI_TARGET().kcal} kcal（増量フェーズ）</div>
+        </div>
+        <div class="text-right">
+          <div class="text-lg font-bold text-emerald-300">${prot}g</div>
+          <div class="text-[10px] text-slate-400">たんぱく質 / ${NUTRI_TARGET().protein}g</div>
+        </div>
+      </div>
+      <div class="mt-2 h-2 bg-slate-800 rounded-full overflow-hidden">
+        <div class="h-full bg-yellow-400" style="width:${Math.min(100,kcal/NUTRI_TARGET().kcal*100)}%"></div>
+      </div>
+    </section>
+
+    <section class="card p-3">
+      <div class="flex items-center justify-between mb-2">
+        <div class="text-xs text-slate-400">食品を選んでタップ追加（だいたいでOK）</div>
+        <input id="foodSearch" class="text-xs bg-slate-800 border border-slate-700 rounded px-2 py-1 w-28" placeholder="🔍 検索">
+      </div>
+      <div class="flex gap-1 overflow-x-auto pb-2 mb-2" id="foodCats" style="scrollbar-width:thin"></div>
+      <div class="grid grid-cols-2 gap-2" id="foodGrid"></div>
+      <div class="text-[10px] text-slate-500 mt-2">※ カロリーは文部科学省「日本食品標準成分表」等を参考にした概算値です</div>
+    </section>
+
+    <section class="card p-3">
+      <div class="text-xs text-slate-400 mb-2">手入力</div>
+      <div class="grid grid-cols-3 gap-2">
+        <input id="fn" class="num-input col-span-3" placeholder="名前（例：唐揚げ3個）">
+        <input id="fk" class="num-input" type="number" placeholder="kcal">
+        <input id="fp" class="num-input" type="number" placeholder="P(g)">
+        <button class="btn" id="fadd">＋追加</button>
+      </div>
+    </section>
+
+    <section class="card p-3">
+      <div class="text-xs text-slate-400 mb-2">今日の記録</div>
+      <div id="foodLog" class="space-y-1"></div>
+    </section>
+
+    <section class="card p-3 text-[11px] text-slate-400 leading-relaxed">
+      <div class="font-bold text-yellow-300 mb-1">📝 増量のコツ（エビデンス）</div>
+      <ul class="list-disc pl-4 space-y-1">
+        <li>たんぱく質は1回で吸収できる量に限度。<b>毎食20g前後に分散</b>（朝・昼・夕・補食2回）。</li>
+        <li>練習後は <b>炭水化物＋たんぱく質</b> を30分以内に（例：おにぎり＋牛乳＋プロテイン）。</li>
+        <li>夜食より <b>補食（10時・15時・練習後）</b> で総カロリーを稼ぐ。</li>
+        <li>増量ペースは <b>月+1〜1.5kg</b> が安全（速すぎは脂肪ばかり）。</li>
+      </ul>
+    </section>
+  `;
+
+  const grid = v.querySelector('#foodGrid');
+  const cats = v.querySelector('#foodCats');
+  const allCats = ['全部', ...FOOD_CATS];
+  let selectedCat = state._foodCat || '主食';
+  let searchQ = '';
+
+  function renderGrid(){
+    grid.innerHTML = '';
+    if(selectedCat === 'マック'){
+      const warn = document.createElement('div');
+      warn.className = 'col-span-2 text-[10px] p-2 rounded bg-amber-900/30 border border-amber-700/50 text-amber-200 mb-1';
+      warn.innerHTML = '⚠️ 高カロリー・脂質多めです。練習後のご褒美や、急ぎの補給に。日常で毎日食べるのは控えめに。';
+      grid.appendChild(warn);
+    }
+    let items = FOOD_DB;
+    if(selectedCat !== '全部') items = items.filter(f=>f.c===selectedCat);
+    if(searchQ) items = items.filter(f=>f.k.toLowerCase().includes(searchQ.toLowerCase()));
+    if(items.length===0){ grid.innerHTML='<div class="col-span-2 text-xs text-slate-500 py-2">該当なし</div>'; return; }
+    items.forEach(f=>{
+      const b = document.createElement('button');
+      b.className='btn-ghost text-left';
+      b.innerHTML = `<div class="text-xs">${esc(f.k)}</div><div class="text-[10px] text-slate-400">${f.kcal}kcal / P${f.p}g</div>`;
+      b.onclick = ()=>{ addFood(f); };
+      grid.appendChild(b);
+    });
+  }
+
+  function renderCats(){
+    cats.innerHTML = '';
+    allCats.forEach(c=>{
+      const b = document.createElement('button');
+      const sel = c===selectedCat;
+      b.className = `text-[11px] px-2.5 py-1 rounded-full whitespace-nowrap ${sel?'bg-yellow-400 text-slate-900 font-bold':'bg-slate-800 text-slate-300'}`;
+      b.textContent = c;
+      b.onclick = ()=>{ selectedCat = c; state._foodCat = c; persist(); renderCats(); renderGrid(); };
+      cats.appendChild(b);
+    });
+  }
+
+  v.querySelector('#foodSearch').addEventListener('input', e=>{
+    searchQ = e.target.value;
+    selectedCat = '全部';  // 検索時は全カテゴリから
+    renderCats(); renderGrid();
+  });
+
+  renderCats();
+  renderGrid();
+
+  v.querySelector('#fadd').onclick = ()=>{
+    const fn = v.querySelector('#fn').value.trim();
+    const fk = parseInt(v.querySelector('#fk').value)||0;
+    const fp = parseInt(v.querySelector('#fp').value)||0;
+    if(!fn||!fk) return;
+    addFood({k:fn, kcal:fk, p:fp});
+  };
+
+  const log = v.querySelector('#foodLog');
+  if(fs.length===0) log.innerHTML = '<div class="text-xs text-slate-500">まだ記録なし</div>';
+  fs.forEach((f,idx)=>{
+    const row = document.createElement('div');
+    row.className='flex items-center justify-between p-2 bg-slate-900 rounded';
+    row.innerHTML = `<div class="text-sm">${esc(f.k)}</div><div class="flex items-center gap-2"><span class="text-xs text-slate-400">${f.kcal}kcal / P${f.p}g</span><button class="text-xs text-rose-400">×</button></div>`;
+    row.querySelector('button').onclick = ()=>{
+      state.foods[today()].splice(idx,1); persist(); render();
+    };
+    log.appendChild(row);
+  });
+}
+function addFood(f){
+  state.foods[today()] = state.foods[today()] || [];
+  state.foods[today()].push(f);
+  persist(); render();
+}
+
+/* ============================================================
+   体重タブ
+   ============================================================ */
+let chart;
+function renderWeight(v){
+  v.innerHTML = `
+    <section class="card p-4">
+      <div class="text-xs text-slate-400">今日の体重を記録</div>
+      <div class="flex gap-2 items-center mt-2">
+        <input id="wkg" class="num-input flex-1" type="number" step="0.1" placeholder="例：50.0">
+        <span class="text-slate-400 text-sm">kg</span>
+        <button class="btn" id="wadd">記録</button>
+      </div>
+      <div class="text-[10px] text-slate-500 mt-2">※ 朝起きてトイレ後・着替え前がオススメ（数字が安定する）</div>
+    </section>
+
+    <section class="card p-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-xs text-slate-400">最新 → 増減</div>
+          <div class="text-2xl font-bold text-yellow-300" id="wHead">— kg</div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-slate-400">スタートから</div>
+          <div class="text-lg font-bold" id="wDiff">—</div>
+        </div>
+      </div>
+      <canvas id="wChart" height="160" class="mt-3"></canvas>
+    </section>
+
+    <section class="card p-3">
+      <div class="text-xs text-slate-400 mb-1">記録一覧</div>
+      <div id="wList" class="space-y-1 max-h-60 overflow-auto"></div>
+    </section>
+
+    <section class="card p-3 text-[11px] text-slate-400 leading-relaxed">
+      <div class="font-bold text-yellow-300 mb-1">📈 増量目標の目安</div>
+      <ul class="list-disc pl-4 space-y-1">
+        <li>現在 ${PROFILE().weight}kg → <b>目標 ${(PROFILE().weight + (PROFILE().goalWeightDelta||0)).toFixed(1)}kg</b>（月+1〜1.5kgのペースが安全）</li>
+        <li>体重が止まる週は、<b>朝食を1品増やす</b>（卵1個 or 牛乳200ml）</li>
+        <li>増えすぎる週（+2kg超）は、間食の菓子パンを <b>おにぎり＋牛乳</b> に置き換え</li>
+      </ul>
+    </section>
+  `;
+
+  v.querySelector('#wadd').onclick = ()=>{
+    const k = parseFloat(v.querySelector('#wkg').value);
+    if(!k) return;
+    state.weights.push({date: today(), kg: k});
+    persist(); render();
+  };
+
+  const w = state.weights.slice();
+  const head = w.length? w[w.length-1].kg : '—';
+  $('#wHead') && ($('#wHead').textContent = head + ' kg');
+  const baseW = PROFILE().baseWeight || PROFILE().weight;
+  const diff = w.length? (w[w.length-1].kg - baseW).toFixed(1) : '0';
+  const diffEl = v.querySelector('#wDiff');
+  diffEl.textContent = (diff>0?'+':'') + diff + ' kg';
+  diffEl.className = 'text-lg font-bold ' + (parseFloat(diff)>0?'text-emerald-300':'text-slate-300');
+
+  // チャート
+  const ctx = v.querySelector('#wChart');
+  if(chart){ chart.destroy(); }
+  chart = new Chart(ctx, {
+    type:'line',
+    data:{
+      labels: [PROFILE().startDate, ...w.map(x=>x.date)],
+      datasets:[{
+        label:'体重 (kg)',
+        data:[baseW, ...w.map(x=>x.kg)],
+        borderColor:'#facc15',
+        backgroundColor:'rgba(250,204,21,.15)',
+        tension:.3, fill:true, pointRadius:4
+      },{
+        label:'目標ライン',
+        data:Array(w.length+1).fill(baseW + (PROFILE().goalWeightDelta||3)),
+        borderColor:'#34d399',
+        borderDash:[4,4], pointRadius:0
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{ labels:{color:'#cbd5e1'} } },
+      scales:{
+        x:{ ticks:{color:'#94a3b8'}, grid:{color:'#1f2937'} },
+        y:{ ticks:{color:'#94a3b8'}, grid:{color:'#1f2937'} }
+      }
+    }
+  });
+
+  const list = v.querySelector('#wList');
+  if(w.length===0) list.innerHTML = '<div class="text-xs text-slate-500">まだ記録なし</div>';
+  [...w].reverse().forEach((x,idx)=>{
+    const row = document.createElement('div');
+    row.className='flex items-center justify-between p-2 bg-slate-900 rounded';
+    row.innerHTML = `<div class="text-sm">${fmtDate(x.date)}</div><div class="flex items-center gap-2"><span class="text-yellow-300 font-bold">${x.kg} kg</span><button class="text-xs text-rose-400">×</button></div>`;
+    row.querySelector('button').onclick = ()=>{
+      const realIdx = state.weights.length-1-idx;
+      state.weights.splice(realIdx,1); persist(); render();
+    };
+    list.appendChild(row);
+  });
+}
+
+/* ============================================================
+   フォームタブ（後追いで写真アップ）
+   ============================================================ */
+function renderForm(v){
+  const pos = PROFILE().position || '投手';
+  const isP = (pos === '投手' || pos === '投手兼野手');
+  const title = isP ? '投球フォーム記録' : '打撃・守備フォーム記録';
+  const tips = isP
+    ? [
+        '<b>真横</b>と <b>正面</b>の2方向から（横はテイクバック〜トップ、正面は踏み込み角）',
+        'スマホは <b>三脚 or 椅子に立てかけて</b> 固定。手持ちは揺れて分析しづらい',
+        '同じ場所・同じ距離で <b>2週間に1回</b> 撮ると変化が分かる'
+      ]
+    : [
+        '<b>真横</b>と <b>正面</b>の2方向から（横はバット軌道、正面は踏み込みと骨盤の向き）',
+        'スマホは <b>三脚 or 椅子に立てかけて</b> 固定。手持ちは揺れて分析しづらい',
+        '同じ場所・同じ距離で <b>2週間に1回</b> 撮ると変化が分かる'
+      ];
+  v.innerHTML = `
+    <section class="card p-4">
+      <div class="font-bold">${title}</div>
+      <div class="text-xs text-slate-400 mt-1">写真をタップで追加。あとから「ここを直す」とメモも残せる。</div>
+      <label class="btn inline-block mt-3 cursor-pointer">
+        ＋ 写真を追加
+        <input type="file" accept="image/*" class="hidden" id="photoIn">
+      </label>
+    </section>
+    <section class="card p-3">
+      <div class="text-xs text-slate-400 mb-2">これまでの撮影</div>
+      <div id="photoGrid" class="grid grid-cols-2 gap-2"></div>
+    </section>
+    <section class="card p-3 text-[11px] text-slate-300 leading-relaxed">
+      <div class="font-bold text-yellow-300 mb-1">📷 撮るときのコツ</div>
+      <ul class="list-disc pl-4 space-y-1">
+        ${tips.map(t=>`<li>${t}</li>`).join('')}
+      </ul>
+    </section>
+  `;
+
+  v.querySelector('#photoIn').addEventListener('change', async e=>{
+    const f = e.target.files[0];
+    if(!f) return;
+    if(state.photos.length >= 20){
+      if(!confirm('写真が20枚以上あります。古い写真を整理してから追加するのがおすすめ。それでも追加しますか？')) return;
+    }
+    const dataUrl = await compressImage(f, 800);
+    state.photos.push({date: today(), dataUrl, memo:''});
+    persist(); render();
+  });
+
+  const g = v.querySelector('#photoGrid');
+  if(state.photos.length===0) g.innerHTML = '<div class="text-xs text-slate-500 col-span-2">まだ写真なし</div>';
+  state.photos.slice().reverse().forEach((p,idx)=>{
+    const realIdx = state.photos.length-1-idx;
+    const c = document.createElement('div');
+    c.className='card p-2';
+    c.innerHTML = `
+      <img class="w-full rounded">
+      <div class="text-[10px] text-slate-400 mt-1">${esc(fmtDate(p.date))}</div>
+      <textarea class="num-input mt-1 text-xs" rows="2" placeholder="メモ"></textarea>
+      <button class="text-xs text-rose-400 mt-1">削除</button>
+    `;
+    c.querySelector('img').src = p.dataUrl;
+    c.querySelector('textarea').value = p.memo || '';
+    c.querySelector('textarea').addEventListener('change', e=>{
+      state.photos[realIdx].memo = e.target.value; persist();
+    });
+    c.querySelector('button').onclick = ()=>{
+      if(confirm('削除しますか？')){ state.photos.splice(realIdx,1); persist(); render(); }
+    };
+    g.appendChild(c);
+  });
+}
+
+/* ============================================================
+   知識タブ（エビデンス）
+   ============================================================ */
+function renderLearn(v){
+  v.innerHTML = `<div class="text-xs text-slate-400">なぜこのメニューなのか（根拠）</div>`;
+  EVIDENCE.forEach(e=>{
+    const d = document.createElement('details');
+    d.className='card p-3';
+    d.innerHTML = `
+      <summary class="flex justify-between"><span class="font-bold text-sm">${e.title}</span><span class="arr text-slate-500">▶</span></summary>
+      <div class="text-xs text-slate-300 mt-2 leading-relaxed">${e.body}</div>
+      <div class="text-[10px] text-slate-500 mt-2">出典: ${e.src}</div>
+    `;
+    v.appendChild(d);
+  });
+
+  // プロフィール編集ボタン
+  const editBtn = document.createElement('section');
+  editBtn.className='card p-3';
+  editBtn.innerHTML = `
+    <div class="flex items-center justify-between">
+      <div>
+        <div class="text-xs text-slate-400">プロフィール</div>
+        <div class="text-sm font-bold">${esc(PROFILE().name)}（${esc(PROFILE().grade)}・${esc(PROFILE().position||'')}）</div>
+      </div>
+      <button class="btn-ghost" id="goProfile">編集 →</button>
+    </div>
+  `;
+  v.appendChild(editBtn);
+  editBtn.querySelector('#goProfile').onclick = ()=>{ currentTab='profile'; render(); };
+
+  // データ管理
+  const tools = document.createElement('section');
+  tools.className='card p-3';
+  tools.innerHTML = `
+    <div class="text-xs text-slate-400 mb-2">データ管理</div>
+    <div class="flex gap-2 flex-wrap">
+      <button class="btn-ghost" id="expBtn">📤 書き出し(JSON)</button>
+      <label class="btn-ghost cursor-pointer">📥 読み込み<input type="file" accept="application/json" class="hidden" id="impFile"></label>
+      <button class="btn-ghost text-rose-300" id="resetBtn">⚠ 全消去</button>
+    </div>
+    <div class="text-[10px] text-slate-500 mt-2">スマホを変える時は「書き出し」→新スマホで「読み込み」で引っ越せる。</div>
+  `;
+  v.appendChild(tools);
+
+  tools.querySelector('#expBtn').onclick = ()=>{
+    const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `diamond_note_${(PROFILE().name||'me').replace(/[^\w぀-ヿ一-鿿]/g,'')}_${today()}.json`;
+    a.click();
+  };
+  tools.querySelector('#impFile').onchange = e=>{
+    const f = e.target.files[0]; if(!f) return;
+    const r = new FileReader();
+    r.onload = ev =>{
+      try{ state = JSON.parse(ev.target.result); persist(); render(); alert('読み込み完了'); }
+      catch(err){ alert('ファイルが読めませんでした'); }
+    };
+    r.readAsText(f);
+  };
+  tools.querySelector('#resetBtn').onclick = ()=>{
+    if(confirm('本当に全部消しますか？')){ state={done:{},weights:[],foods:{},notes:{},photos:[]}; persist(); render(); }
+  };
+
+  // 配布手順
+  const dist = document.createElement('section');
+  dist.className='card p-3';
+  dist.innerHTML = `
+    <div class="font-bold text-yellow-300 text-sm mb-2">📱 スマホに入れる方法</div>
+    <ol class="text-xs space-y-1 list-decimal pl-4 text-slate-300">
+      <li>このページのURLをスマホの Chrome / Safari で開く</li>
+      <li>共有ボタン → <b>「ホーム画面に追加」</b></li>
+      <li>アイコンができたらアプリのように使える</li>
+      <li>記録はスマホの中（localStorage）に保存される</li>
+    </ol>
+    <div class="text-[10px] text-slate-500 mt-2">※ ブラウザのデータを消すと記録も消えるので、たまに「書き出し」でバックアップを。</div>
+  `;
+  v.appendChild(dist);
+}
+
+/* ============================================================
+   起動
+   ============================================================ */
+refreshDiag();
+render();
+
+// service worker（PWA最小対応）
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>

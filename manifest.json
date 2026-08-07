@@ -1,0 +1,14 @@
+{
+  "name": "Diamond Note — 投手・選手ノート",
+  "short_name": "Diamond Note",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0f172a",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icon.webp", "sizes": "192x192", "type": "image/webp", "purpose": "any" },
+    { "src": "icon.webp", "sizes": "512x512", "type": "image/webp", "purpose": "any maskable" }
+  ]
+}
